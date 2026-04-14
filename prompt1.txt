@@ -1,0 +1,261 @@
+Take a look at the following doc and build this out in this folder. I want a finished website that I can share and get feedback on immediately. Build out everything needed for the first smoke test including the mailers with QR codes. everything shoudl look polished and be very easy to use
+
+
+# TrayCard Manager — Smoke Test Scope
+
+## The Core Product
+A single-page React app that helps dietary staff manage resident meal restrictions and generate beautiful, professional 4×6 tray card PDFs. The tray card is the hero artifact — it's what you mail in the letter, and it's what sells the product.
+
+## Tech Stack
+- React (Vite)
+- Tailwind CSS for UI styling
+- jsPDF + canvas for PDF generation
+- LocalStorage for data persistence (no backend needed)
+- JSON-based architecture (importable from CSV for faster onboarding)
+
+## Data Model (Simplified)
+
+```
+Facility:
+  - id (UUID)
+  - name (string)
+  - address (string, optional)
+  - created_at (timestamp)
+
+Resident:
+  - id (UUID)
+  - facility_id (UUID)
+  - first_name (string)
+  - last_name (string)
+  - room_number (string)
+  - active (boolean)
+  - diet_profile (nested object)
+
+DietProfile (nested in Resident):
+  - texture_level: enum (regular, mechanical_soft, minced, pureed) — REQUIRED
+  - liquid_consistency: enum (thin, nectar_thick, honey_thick, pudding_thick) — REQUIRED
+  - allergies: array of strings (e.g. ["shellfish", "peanuts"])
+  - intolerances: array of strings (e.g. ["lactose"])
+  - preferences: array of strings (e.g. ["no onions", "extra salt"])
+  - portion_notes: free text
+  - special_instructions: free text
+  - updated_at: timestamp
+  - completed: boolean (true if texture_level and liquid_consistency are set)
+```
+
+No changelog, no multi-user roles, no photo uploads — these add friction without smoke-test value.
+
+## Pages and Features
+
+### 1. Setup Page (First Load)
+- Simple form: Facility Name, Address (optional)
+- "Create Facility" button
+- Auto-loads demo facility on first visit (5 sample residents with completed profiles)
+- Users can delete demo and start fresh, or keep it to print sample tray cards
+
+### 2. Dashboard (Main View)
+**Layout:**
+- Facility name + address at top
+- Three big numbers in a row:
+  - "28 of 30 profiles complete"
+  - "2 stale (>30 days)"
+  - "0 incomplete"
+- Resident table below with sortable columns:
+  - Name (sortable)
+  - Room (sortable)
+  - Texture Level (color-coded badge)
+  - Liquid (color-coded badge)
+  - Allergies (shows "Yes" with badge count if any exist)
+  - Last Updated (sortable)
+  - Actions: Edit, Print Card, Delete
+
+**Filters:**
+- Show active/all residents toggle
+- Filter by texture level dropdown
+- Show only incomplete profiles checkbox
+- Show only stale profiles checkbox
+
+**Print Actions:**
+- "Print All Tray Cards" button → generates single PDF, one card per page
+- "Print Updated (7 days)" button → same, filtered to recently changed
+
+### 3. Resident Profile / Edit Modal
+Opens when user clicks "Edit" on any resident, or "Add Resident"
+
+**Fields:**
+- First Name (required)
+- Last Name (required)
+- Room Number (required)
+- Texture Level (required dropdown; confirming a change triggers a reason modal)
+- Liquid Consistency (required dropdown; same confirmation flow)
+- Allergies (tag input: type and add)
+- Intolerances (tag input)
+- Preferences (tag input)
+- Portion Notes (free text area)
+- Special Instructions (free text area)
+
+**Behaviors:**
+- On first save of texture_level or liquid_consistency → no confirmation needed
+- On *change* to texture_level or liquid_consistency → modal pops up asking "Reason for change?" (logged to local storage, just for audit trail)
+- "Mark Complete" button if texture_level and liquid_consistency are set
+- "Save" and "Cancel" buttons
+- Validation: texture_level and liquid_consistency cannot be left blank (hard requirement)
+
+### 4. Tray Card PDF
+**Dimensions:** 4×6 inches (standard photo paper or cut from letter)
+
+**Layout (left-to-right):**
+- **Left side (40%):** Large placeholder box (light gray silhouette icon, no actual photo upload)
+- **Right side (60%):**
+  - Resident Name (very large, bold, ~24pt)
+  - Room Number (18pt, slightly dimmed)
+  - Texture Level (color badge: green=regular, yellow=mechanical_soft, orange=minced, red=pureed)
+  - Liquid Consistency (color badge: blue=thin, light blue=nectar, light orange=honey, dark orange=pudding)
+  - **Allergies section (bold red if any):** "ALLERGIES: Shellfish, Peanuts" — always visible, even if empty ("No known allergies")
+  - Intolerances (if any, 10pt)
+  - Preferences (if any, 10pt)
+  - Portion Notes (if any, 9pt, italic)
+  - Special Instructions (if any, 9pt, italic)
+  - Footer: Facility name | Last Updated: [date] | [small facility address]
+
+**Print formatting:**
+- Single card: 4×6 inches on a page
+- All cards: 4×6 cards, 2 per letter-size page (top/bottom), or one card per page depending on printer setup
+- Include crop marks for cutting
+
+**Safety Design:**
+- Allergies in large, bold, red text — this is a safety critical field
+- Color badges for texture/liquid must have sufficient contrast for kitchen visibility
+- QR code optional (links to resident profile if you're building a multi-facility version later)
+
+### 5. CSV Import (Smoke Test Accelerator)
+Simple file upload form on dashboard:
+- Upload CSV with columns: first_name, last_name, room_number, texture_level, liquid_consistency, allergies, intolerances, preferences, notes
+- Parses and bulk-creates residents
+- Validates required fields; skips bad rows and shows error summary
+- Clears demo residents on first real import (optional "Keep demo?" prompt)
+
+Bonus: Link to download template CSV.
+
+## UX Requirements
+- Mobile responsive — staff update profiles from phone/tablet in dining room
+- Large touch targets (button min 48px height)
+- Dark mode option (kitchen staff work under harsh lighting)
+- No unnecessary clicks — resident search/sort should be instant
+- Always show "Print All Tray Cards" button in top nav or sticky footer
+- Prominent warning banner if any resident is missing texture_level or liquid_consistency
+- Confirm dialog before deleting a resident (shows name + room)
+
+## Behavior Requirements
+
+### Required field enforcement
+- **Texture Level** and **Liquid Consistency** must always be set before a resident can be marked "complete"
+- Attempting to save without these triggers a red-text error: "Texture level and liquid consistency are required"
+- Changing either field after initial save triggers a reason modal
+
+### Staleness logic
+- A profile is "stale" if last updated > 30 days ago
+- Updated timestamp auto-sets whenever *any* diet field changes
+- Dashboard shows stale count and filters for them
+
+### Compliance counts
+- **Complete:** texture_level AND liquid_consistency both set
+- **Incomplete:** either texture_level OR liquid_consistency missing
+- **Stale:** last_updated < 30 days
+
+### Print logic
+- All cards: resident.active === true
+- Updated (7 days): resident.diet_profile.updated_at >= 7 days ago
+- Each card is exactly 4×6 inches
+- PDF generated client-side; no server upload
+
+## Out of Scope for V1
+- Photo uploads (use placeholder silhouette)
+- Multi-facility / multi-user auth
+- Change log with reason tracking (basic audit in LocalStorage is fine)
+- Meal planning, menu management
+- EHR integration
+- Nutritional calculations
+- Inventory or ordering
+
+## Demo Data (Auto-loaded)
+Facility: "Sunrise Assisted Living"
+Residents (5):
+1. Jane Smith, Room 101, Pureed, Honey-Thick, Allergies: Shellfish+Peanuts
+2. Robert Jones, Room 105, Minced, Nectar-Thick, Allergies: None, Preferences: Decaf only
+3. Patricia Chen, Room 110, Mechanical Soft, Thin, Allergies: Gluten, Intolerances: Lactose
+4. Michael Rodriguez, Room 115, Regular, Thin, Allergies: None, Preferences: Extra salt, Extra pepper
+5. Eleanor Brown, Room 120, Mechanical Soft, Honey-Thick, Intolerances: Dairy
+
+This data loads on first visit; users can print sample cards immediately to see the product in action.
+
+## Success Criteria (for smoke test)
+1. **Immediate value:** Admin opens app → sees demo facility → clicks "Print All Tray Cards" → gets beautiful PDF in under 10 seconds. This is the aha moment.
+2. **Fast entry:** Add a new resident (name, room, diet profile) in under 30 seconds.
+3. **Beautiful output:** Tray card PDF looks professional enough to include in a direct mail letter. It should make an assisted living admin go "Oh, I want that" when they hold the printed copy.
+4. **Compliance visibility:** Dashboard compliance counts are immediately visible. Admin glances and knows if their facility is survey-ready.
+5. **Mobile usable:** Editing works on a phone (dietary aide updates a profile from the dining room).
+
+## File Structure
+```
+src/
+  components/
+    Dashboard.jsx
+    ResidentModal.jsx
+    TrayCardPDF.jsx
+    ComplianceCounts.jsx
+    CSVImport.jsx
+  pages/
+    Setup.jsx
+    Main.jsx
+  hooks/
+    useLocalStorage.js
+    useFacility.js
+    useResidents.js
+  utils/
+    pdfGenerator.js
+    csvParser.js
+    constants.js (colors, enum definitions)
+  App.jsx
+  App.css
+  index.css
+public/
+  demo-data.json
+README.md
+package.json
+```
+
+## Build Notes for Claude Code
+- Use Vite for build (faster dev, smaller bundle)
+- Tailwind for all UI styling (no custom CSS needed)
+- jsPDF for PDF generation (well-documented, no server needed)
+- React Hooks for state (useContext for facility/resident state tree)
+- LocalStorage JSON as database (serializable, no external deps)
+- CSV parsing: use a lightweight lib like `papaparse` or roll your own simple parser
+- Testing: Focus on tray card PDF rendering — make sure it's pixel-perfect 4×6
+
+## Marketing Angle (For the Letter)
+The printed tray card in the envelope is the product. Make it beautiful:
+- Professional layout
+- Color-coded badges that pop
+- Clean typography
+- Real compliance data (allergies, texture, liquid level clearly visible)
+
+The letter text:
+- **Hook:** "When was the last time your tray cards matched your residents' current diet orders?"
+- **Problem:** Handwritten cards are lost, outdated, and don't survive a state survey.
+- **Solution:** Manage dietary profiles once, print professional tray cards in seconds.
+- **Proof:** "See the enclosed sample card — updated in real-time, always survey-ready."
+- **CTA:** "Set up your facility free. First 5 residents included. $60/month for full facility."
+- **QR code:** Links to landing page or direct setup.
+
+---
+
+**Target:** Independently-owned assisted living facilities (10–50 residents). Skip chains — they have corporate IT mandates.
+
+**Pricing for smoke test:**
+- Free tier: 5 residents
+- Paid: $60/month flat (unlimited residents, up to 50)
+- Annual: $500/year (save $220)
+
+Once you have 3–5 paying customers from the mail campaign, you've validated the core hypothesis. Then you build Supabase multi-tenancy, role-based auth, and audit trails.
